@@ -24,10 +24,16 @@ The sample `.docx`, backups, local OpenCode config, virtual environments, caches
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\setup.ps1 "D:\Folder\Dokumen\Word"
+.\setup.ps1
 ```
 
-If `D:\Folder\Dokumen\Word` is omitted, setup uses `%USERPROFILE%\Documents`.
+Setup uses `%USERPROFILE%\Documents` by default. To allow access to another documents folder:
+
+```powershell
+.\setup.ps1 "C:\Your\Documents\Folder"
+```
+
+Replace `C:\Your\Documents\Folder` with the folder on your own computer. The script detects the cloned project location automatically and never writes repository-specific paths into Git.
 
 3. Open this folder in OpenCode and use it directly. The setup script writes MCP settings to the global OpenCode config, while the project skill and academic profile stay inside this folder. The file server is launched with `uv`; KitchenSink4Word is launched separately with `uvx`.
 
@@ -35,7 +41,6 @@ The allowed-root list is a security boundary: only add folders the user intends 
 
 ## Examples
 
-- “Buatkan makalah akademik tentang dampak fintech terhadap inklusi keuangan di Indonesia, 12 halaman.”
 - “Buatkan makalah akademik tentang dampak fintech terhadap inklusi keuangan di Indonesia, 12 halaman.”
 - “Buat skripsi dari topik ini dan cari referensi ilmiah terbaru.”
 - “Lanjutkan dokumen ini menjadi artikel ilmiah lengkap dengan footnote dan daftar pustaka.”
