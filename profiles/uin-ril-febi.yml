@@ -1,0 +1,103 @@
+institution: Universitas Islam Negeri Raden Intan Lampung
+faculty: Fakultas Ekonomi dan Bisnis Islam
+checked_on: 2026-12-14
+verification_status: "PARTIAL"
+verification_note: "Official pages/PDFs were located, but automated access was blocked by HTTP 403. PDF contents must be read from an uploaded copy or a browser-accessible download before changing active formatting values."
+
+defaults:
+  text_color: "#000000"
+  body_text_color: "#000000"
+  heading_text_color: "#000000"
+  table_text_color: "#000000"
+  caption_text_color: "#000000"
+  footnote_font: "Times New Roman"
+  footnote_size_pt: 10
+  footnote_first_line_indent_pt: 18
+  footnote_number_format: "1, 2, 3"
+  reference_style: "Chicago Notes and Bibliography"
+  bibliography_hanging_indent_pt: 18
+  reference_spacing: 1
+  source_policy: "Use verified sources; every listed source must be cited in the body."
+  journal_doi_policy: "Keep journal references only after checking that the DOI resolves to the cited work."
+  ai_integrity: "Do not optimize for AI detectors or promise a Turnitin score."
+
+profiles:
+  undergraduate_scientific_article_draft:
+    applies_to: "UIN RIL undergraduate scientific article during supervision; confirm whether FEBI 2025 Juknis or a journal template supersedes."
+    status: "official university article guide checked; FEBI 2025 Juknis officially located but detailed settings require PDF verification"
+    source: "https://www.radenintan.ac.id/wp-content/uploads/2024/01/PANDUAN-PENULISAN-ARTIKEL-UIN-RIL.pdf"
+    paper_size: "A4"
+    page_dimensions_cm: [21, 29.7]
+    margins_cm:
+      top: 2.54
+      right: 2.54
+      bottom: 2.54
+      left: 2.54
+    body_font: "Times New Roman"
+    body_size_pt: 12
+    article_title_size_pt: 12
+    article_title_uppercase: true
+    article_title_bold: true
+    heading_font: "Times New Roman"
+    heading_size_pt: 12
+    headings_bold: true
+    line_spacing: 1.5
+    arabic_line_spacing: 1
+    cover_title_font: "Times New Roman"
+    cover_title_size_pt: 14
+    abstract_line_spacing: 1
+    abstract_italic: true
+    text_color: "#000000"
+    abstract_max_words: 200
+    keywords_max_count: 3
+    table_title_position: "above"
+    chart_figure_title_position: "below"
+    page_numbers: "top-right, starting at introduction during supervision"
+    submission_note: "Use the target journal's current author template for submission."
+    footnote_size_pt: null
+    footnote_require_confirmation: true
+
+  undergraduate_skripsi_legacy_2020:
+    applies_to: "Historical UIN RIL-wide S1 guide; not assumed current for FEBI."
+    status: "needs confirmation against FEBI 2023 guide and current program instructions"
+    source: "https://htn.syariah.radenintan.ac.id/wp-content/uploads/sites/3/2019/11/BUKU-PEDOMAN-PENULISAN-SKRIPSI-UINRIL.pdf"
+    working_paper_size: "A4"
+    final_print_size_cm: [15.5, 23]
+    margins_cm:
+      top: 2
+      right: 2
+      bottom: 2
+      left: 2.5
+    body_font: "Times New Roman"
+    body_size_pt: 11
+    line_spacing: 1.15
+    footnote_size_pt: 9
+    footnote_size_pt_selected_for_new_work: 10
+    footnote_first_line_indent_pt: 18
+    reference_style: "Chicago Notes and Bibliography"
+    bibliography_hanging_indent_pt: 18
+    text_color: "#000000"
+    double_sided_final_print: true
+    do_not_apply_automatically: true
+
+  postgraduate_thesis_dissertation:
+    applies_to: "Pascasarjana UIN RIL S2/S3; not an undergraduate FEBI profile."
+    status: "partially verified; margin values intentionally unset"
+    source: "https://pasca.radenintan.ac.id/wp-content/uploads/2024/02/PEDOMAN-TESIS-DISERTASI-final-16-januari-2024-1.pdf"
+    paper_size: "A4"
+    body_font: "Times New Roman"
+    body_size_pt: 12
+    line_spacing: 2
+    margins_cm: null
+    require_margin_confirmation: true
+
+  coursework_makalah:
+    applies_to: "Course assignment; follow the lecturer's directions."
+    status: "no universal FEBI coursework-makalah profile verified"
+    source: null
+    paper_size: null
+    margins_cm: null
+    body_font: null
+    body_size_pt: null
+    line_spacing: null
+    require_instructions: true

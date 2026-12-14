@@ -1,0 +1,33 @@
+{
+  "mcp": {
+    "servers": {
+      "word-document-server": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "uv",
+          "run",
+          "--python",
+          "3.12",
+          "--project",
+          "C:\\ABSOLUTE\\PATH\\TO\\THIS\\PROJECT\\Office-Word-MCP-Server",
+          "word_mcp_server"
+        ],
+        "environment": {
+          "MCP_TRANSPORT": "stdio"
+        }
+      },
+      "kitchensink4word": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "uvx",
+          "kitchensink4word"
+        ],
+        "environment": {
+          "KS4W_ALLOWED_ROOTS": "C:\\ABSOLUTE\\PATH\\TO\\THIS\\PROJECT;C:\\ABSOLUTE\\PATH\\TO\\YOUR\\DOCUMENTS"
+        }
+      }
+    }
+  }
+}

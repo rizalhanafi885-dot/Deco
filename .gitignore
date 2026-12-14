@@ -1,0 +1,19 @@
+# Local environments and Python artifacts
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+*.py[cod]
+
+# Local OpenCode configuration and credentials/paths
+.opencode/opencode.json
+
+# User documents, samples, and generated outputs
+Dokumen/
+**/*.doc
+**/*.docx
+**/*.pdf
+**/.ks4w-backups/
+
+# Operating-system noise
+Thumbs.db
+.DS_Store
