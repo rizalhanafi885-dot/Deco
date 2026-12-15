@@ -333,6 +333,125 @@ def register_tools():
             font_size,
             hanging_indent_pt,
         )
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Format Document Paragraphs",
+        ),
+    )
+    def format_document_paragraphs(
+        filename: str,
+        first_line_indent_pt: float = 18,
+        line_spacing: float = 1.5,
+    ):
+        """Justify text and apply 1.5 spacing plus a first-line indent."""
+        return format_tools.format_document_paragraphs(
+            filename,
+            first_line_indent_pt,
+            line_spacing,
+        )
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Format Academic Headings",
+        ),
+    )
+    def format_academic_headings(filename: str):
+        """Format main headings as centered 14 pt bold and subheadings as left 12 pt bold."""
+        return format_tools.format_academic_headings(filename)
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Format Academic Margins",
+        ),
+    )
+    def format_academic_margins(
+        filename: str,
+        left_cm: float = 4,
+        top_cm: float = 3,
+        right_cm: float = 3,
+        bottom_cm: float = 3,
+    ):
+        """Apply left 4 cm and top/right/bottom 3 cm academic margins."""
+        return format_tools.format_academic_margins(
+            filename,
+            left_cm,
+            top_cm,
+            right_cm,
+            bottom_cm,
+        )
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Format Arabic Text",
+        ),
+    )
+    def format_arabic_text(
+        filename: str,
+        source: str = None,
+        font_name: str = "Traditional Arabic",
+        font_size_pt: int = 18,
+    ):
+        """Format Arabic text with Traditional Arabic 18 pt and report missing source details."""
+        return format_tools.format_arabic_text(
+            filename,
+            source,
+            font_name,
+            font_size_pt,
+        )
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Format Academic Elements",
+        ),
+    )
+    def format_academic_elements(filename: str):
+        """Format abstract, table captions, and figure captions."""
+        return format_tools.format_academic_elements(filename)
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Validate Academic Source",
+            readOnlyHint=True,
+        ),
+    )
+    def validate_academic_source(doi: str = "", title: str = ""):
+        """Verify DOI or title metadata against Crossref."""
+        return format_tools.validate_academic_source(doi, title)
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Add University Logo to Cover",
+        ),
+    )
+    def add_university_logo_to_cover(
+        filename: str,
+        logo_path: str = None,
+        width_inches: float = 1.5,
+    ):
+        """Add the UIN RIL university logo to the top of the cover."""
+        return format_tools.add_university_logo_to_cover(
+            filename,
+            logo_path,
+            width_inches,
+        )
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Format Academic Page Numbers",
+        ),
+    )
+    def format_academic_page_numbers(
+        filename: str,
+        cover_break_after_paragraph_index: int = 0,
+        chapter_heading_text: str = "BAB I",
+    ):
+        """Use blank cover numbering, ii onward for Roman preliminaries, and 1 onward from the chapter."""
+        return format_tools.format_academic_page_numbers(
+            filename,
+            cover_break_after_paragraph_index,
+            chapter_heading_text,
+        )
     
     @mcp.tool(
         annotations=ToolAnnotations(

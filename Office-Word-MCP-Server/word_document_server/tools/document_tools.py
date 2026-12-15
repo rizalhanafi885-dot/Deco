@@ -3,11 +3,12 @@ Document creation and manipulation tools for Word Document Server.
 """
 import os
 import json
-from typing import Dict, List, Optional, Any
+from typing import List, Optional
 from docx import Document
+from docx.shared import Cm
 
 from word_document_server.utils.file_utils import check_file_writeable, ensure_docx_extension, create_document_copy
-from word_document_server.utils.document_utils import get_document_properties, extract_document_text, get_document_structure, get_document_xml, insert_header_near_text, insert_line_or_paragraph_near_text
+from word_document_server.utils.document_utils import get_document_properties, extract_document_text, get_document_structure, get_document_xml
 from word_document_server.core.styles import ensure_heading_style, ensure_table_style
 
 
@@ -28,6 +29,13 @@ async def create_document(filename: str, title: Optional[str] = None, author: Op
     
     try:
         doc = Document()
+        section = doc.sections[0]
+        section.page_width = Cm(21)
+        section.page_height = Cm(29.7)
+        section.left_margin = Cm(4)
+        section.top_margin = Cm(3)
+        section.right_margin = Cm(3)
+        section.bottom_margin = Cm(3)
         
         # Set properties if provided
         if title:
@@ -126,7 +134,7 @@ async def copy_document(source_filename: str, destination_filename: Optional[str
     if destination_filename:
         destination_filename = ensure_docx_extension(destination_filename)
     
-    success, message, new_path = create_document_copy(source_filename, destination_filename)
+    success, message, _ = create_document_copy(source_filename, destination_filename)
     if success:
         return message
     else:

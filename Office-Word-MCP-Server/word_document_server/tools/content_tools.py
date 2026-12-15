@@ -5,13 +5,14 @@ These tools add various types of content to Word documents,
 including headings, paragraphs, tables, images, and page breaks.
 """
 import os
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 from word_document_server.utils.file_utils import check_file_writeable, ensure_docx_extension
 from word_document_server.utils.document_utils import find_and_replace_text, insert_header_near_text, insert_numbered_list_near_text, insert_line_or_paragraph_near_text, replace_paragraph_block_below_header, replace_block_between_manual_anchors
-from word_document_server.core.styles import ensure_heading_style, ensure_table_style
+from word_document_server.core.styles import ensure_heading_style
 
 
 async def add_heading(filename: str, text: str, level: int = 1,
@@ -60,7 +61,7 @@ async def add_heading(filename: str, text: str, level: int = 1,
         # Try to add heading with style
         try:
             heading = doc.add_heading(text, level=level)
-        except Exception as style_error:
+        except Exception:
             # If style-based approach fails, use direct formatting
             heading = doc.add_paragraph(text)
             heading.style = doc.styles['Normal']
@@ -69,11 +70,18 @@ async def add_heading(filename: str, text: str, level: int = 1,
                 run.bold = True
                 # Adjust size based on heading level
                 if level == 1:
-                    run.font.size = Pt(16)
-                elif level == 2:
                     run.font.size = Pt(14)
                 else:
                     run.font.size = Pt(12)
+
+        if level == 1:
+            heading.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            heading.paragraph_format.page_break_before = True
+            heading.paragraph_format.first_line_indent = None
+        else:
+            heading.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            heading.paragraph_format.page_break_before = False
+            heading.paragraph_format.first_line_indent = None
 
         # Apply formatting to all runs in the heading
         if any([font_name, font_size, bold is not None, italic is not None]):
@@ -86,6 +94,12 @@ async def add_heading(filename: str, text: str, level: int = 1,
                     run.font.bold = bold
                 if italic is not None:
                     run.font.italic = italic
+
+        # Project heading hierarchy: main headings 14 pt, subheadings 12 pt.
+        for run in heading.runs:
+            run.font.name = font_name or "Times New Roman"
+            run.font.size = Pt(font_size or (14 if level == 1 else 12))
+            run.font.bold = True if bold is None else bold
 
         # Keep inserted academic headings black regardless of inherited theme color.
         for run in heading.runs:
@@ -144,6 +158,19 @@ async def add_paragraph(filename: str, text: str, style: Optional[str] = None,
     try:
         doc = Document(filename)
         paragraph = doc.add_paragraph(text)
+        paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        has_arabic = any(
+            "\u0600" <= char <= "\u06ff"
+            or "\u0750" <= char <= "\u077f"
+            or "\u08a0" <= char <= "\u08ff"
+            for char in text
+        )
+        if has_arabic:
+            paragraph.paragraph_format.first_line_indent = None
+            paragraph.paragraph_format.line_spacing = 1
+        else:
+            paragraph.paragraph_format.first_line_indent = Pt(18)
+            paragraph.paragraph_format.line_spacing = 1.5
 
         if style:
             try:
@@ -158,7 +185,10 @@ async def add_paragraph(filename: str, text: str, style: Optional[str] = None,
 
         # Apply formatting to all runs; black is the project default.
         for run in paragraph.runs:
-            if font_name:
+            if has_arabic:
+                run.font.name = font_name or "Traditional Arabic"
+                run.font.size = Pt(font_size or 18)
+            elif font_name:
                 run.font.name = font_name
             if font_size:
                 run.font.size = Pt(font_size)
@@ -314,90 +344,64 @@ async def add_page_break(filename: str) -> str:
 
 
 async def add_table_of_contents(filename: str, title: str = "Table of Contents", max_level: int = 3) -> str:
-    """Add a table of contents to a Word document based on heading styles.
-    
-    Args:
-        filename: Path to the Word document
-        title: Optional title for the table of contents
-        max_level: Maximum heading level to include (1-9)
-    """
+    """Insert a native Word TOC field without recreating the document."""
     filename = ensure_docx_extension(filename)
-    
     if not os.path.exists(filename):
         return f"Document {filename} does not exist"
-    
-    # Check if file is writeable
     is_writeable, error_message = check_file_writeable(filename)
     if not is_writeable:
         return f"Cannot modify document: {error_message}. Consider creating a copy first."
-    
+
     try:
-        # Ensure max_level is within valid range
-        max_level = max(1, min(max_level, 9))
-        
+        max_level = max(1, min(int(max_level), 9))
         doc = Document(filename)
-        
-        # Collect headings and their positions
         headings = []
-        for i, paragraph in enumerate(doc.paragraphs):
-            # Check if paragraph style is a heading
-            if paragraph.style and paragraph.style.name.startswith('Heading '):
+        for paragraph in doc.paragraphs:
+            if paragraph.style and paragraph.style.name.startswith("Heading "):
                 try:
-                    # Extract heading level from style name
-                    level = int(paragraph.style.name.split(' ')[1])
+                    level = int(paragraph.style.name.split(" ")[1])
                     if level <= max_level:
-                        headings.append({
-                            'level': level,
-                            'text': paragraph.text,
-                            'position': i
-                        })
+                        headings.append(paragraph)
                 except (ValueError, IndexError):
-                    # Skip if heading level can't be determined
                     pass
-        
         if not headings:
             return f"No headings found in document {filename}. Table of contents not created."
-        
-        # Create a new document with the TOC
-        toc_doc = Document()
-        
-        # Add title
-        if title:
-            toc_doc.add_heading(title, level=1)
-        
-        # Add TOC entries
-        for heading in headings:
-            # Indent based on level (using tab characters)
-            indent = '    ' * (heading['level'] - 1)
-            toc_doc.add_paragraph(f"{indent}{heading['text']}")
-        
-        # Add page break
-        toc_doc.add_page_break()
-        
-        # Get content from original document
-        for paragraph in doc.paragraphs:
-            p = toc_doc.add_paragraph(paragraph.text)
-            # Copy style if possible
-            try:
-                if paragraph.style:
-                    p.style = paragraph.style.name
-            except:
-                pass
-        
-        # Copy tables
-        for table in doc.tables:
-            # Create a new table with the same dimensions
-            new_table = toc_doc.add_table(rows=len(table.rows), cols=len(table.columns))
-            # Copy cell contents
-            for i, row in enumerate(table.rows):
-                for j, cell in enumerate(row.cells):
-                    for paragraph in cell.paragraphs:
-                        new_table.cell(i, j).text = paragraph.text
-        
-        # Save the new document with TOC
-        toc_doc.save(filename)
-        
-        return f"Table of contents with {len(headings)} entries added to {filename}"
+
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+
+        toc_heading = next(
+            (p for p in doc.paragraphs
+             if p.text.strip().casefold() in {"daftar isi", "table of contents"}),
+            None,
+        )
+        if toc_heading is None:
+            toc_heading = doc.add_heading(title, level=1)
+
+        toc_paragraph = doc.add_paragraph()
+        run = toc_paragraph.add_run()
+        begin = OxmlElement("w:fldChar")
+        begin.set(qn("w:fldCharType"), "begin")
+        begin.set(qn("w:dirty"), "true")
+        instruction = OxmlElement("w:instrText")
+        instruction.set(qn("xml:space"), "preserve")
+        instruction.text = f'TOC \\o "1-{max_level}" \\h \\z \\u'
+        separate = OxmlElement("w:fldChar")
+        separate.set(qn("w:fldCharType"), "separate")
+        run._r.append(begin)
+        run._r.append(instruction)
+        run._r.append(separate)
+        run.add_text("Klik kanan lalu pilih Update Field.")
+        end_run = toc_paragraph.add_run()
+        end = OxmlElement("w:fldChar")
+        end.set(qn("w:fldCharType"), "end")
+        end_run._r.append(end)
+
+        toc_heading._p.addnext(toc_paragraph._p)
+        doc.save(filename)
+        return f"Native Word table of contents field with {len(headings)} headings added to {filename}"
+    except (ValueError, TypeError):
+        return "Invalid table of contents level"
     except Exception as e:
         return f"Failed to add table of contents: {str(e)}"
 

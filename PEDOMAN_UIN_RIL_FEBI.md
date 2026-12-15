@@ -7,9 +7,10 @@ Dokumen ini adalah profil kerja berbasis sumber resmi, bukan pengganti pedoman k
 Pedoman artikel ilmiah UIN RIL untuk mahasiswa S1 menyebut ketentuan draf selama bimbingan berikut:
 
 - Kertas A4 (21 × 29,7 cm).
-- Margin 2,54 cm pada keempat sisi selama bimbingan.
+- Margin proyek: kiri 4 cm; atas, kanan, dan bawah 3 cm.
 - Teks utama Times New Roman 12 pt; subjudul 12 pt dan tebal.
 - Spasi 1,5 untuk bahasa Indonesia/Inggris; ada ketentuan tersendiri untuk bahasa Arab.
+- Teks Arab menggunakan Traditional Arabic 18 pt, spasi 1, dan sumber kitab/ayat/hadits beserta identitas rujukan wajib dicantumkan.
 - Teks/tinta berwarna hitam.
 - Catatan kaki menggunakan Times New Roman 10 pt, angka berturut-turut, dan indent baris pertama sekitar 0,64 cm (18 pt). Aturan ini adalah standar kerja project yang dipilih oleh pengguna, bukan kutipan langsung dari pedoman resmi yang masih menunggu PDF terbaru.
 - Daftar pustaka menggunakan gaya Chicago Notes and Bibliography secara terpisah dari in-text citation. Baris lanjutan memakai hanging indent sekitar 0,64 cm (18 pt), spasi 1, dan teks hitam.

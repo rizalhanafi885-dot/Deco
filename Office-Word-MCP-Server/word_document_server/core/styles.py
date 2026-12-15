@@ -3,6 +3,18 @@ Style-related functions for Word Document Server.
 """
 from docx.shared import Pt, RGBColor
 from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+
+def ensure_academic_paragraph_format(doc, first_line_indent_pt=18, line_spacing=1.5):
+    """Apply justified text, first-line indent, and 1.5 line spacing to Normal paragraphs."""
+    try:
+        normal_style = doc.styles['Normal']
+        normal_style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        normal_style.paragraph_format.first_line_indent = Pt(first_line_indent_pt)
+        normal_style.paragraph_format.line_spacing = line_spacing
+    except KeyError:
+        pass
 
 
 def ensure_heading_style(doc):
@@ -17,6 +29,7 @@ def ensure_heading_style(doc):
         doc.styles['Normal'].font.color.rgb = RGBColor(0, 0, 0)
     except KeyError:
         pass
+    ensure_academic_paragraph_format(doc)
 
     for i in range(1, 10):  # Create Heading 1 through Heading 9
         style_name = f'Heading {i}'

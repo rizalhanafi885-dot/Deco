@@ -5,11 +5,18 @@ These tools handle formatting operations for Word documents,
 including text formatting, table formatting, and custom styles.
 """
 import os
-from typing import List, Optional, Dict, Any
+import json
+import re
+import urllib.parse
+import urllib.request
+import urllib.error
+from typing import List, Optional
 from docx import Document
-from docx.shared import Pt, RGBColor
-from docx.enum.text import WD_COLOR_INDEX
+from docx.shared import Pt, RGBColor, Inches, Cm
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.style import WD_STYLE_TYPE
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 
 from word_document_server.utils.file_utils import check_file_writeable, ensure_docx_extension
 from word_document_server.core.styles import create_style
@@ -83,7 +90,7 @@ async def format_text(filename: str, paragraph_index: int, start_pos: int, end_p
         
         # Add text before target
         if start_pos > 0:
-            run_before = paragraph.add_run(text[:start_pos])
+            paragraph.add_run(text[:start_pos])
         
         # Add target text with formatting
         run_target = paragraph.add_run(target_text)
@@ -124,12 +131,617 @@ async def format_text(filename: str, paragraph_index: int, start_pos: int, end_p
         
         # Add text after target
         if end_pos < len(text):
-            run_after = paragraph.add_run(text[end_pos:])
+            paragraph.add_run(text[end_pos:])
         
         doc.save(filename)
         return f"Text '{target_text}' formatted successfully in paragraph {paragraph_index}."
     except Exception as e:
         return f"Failed to format text: {str(e)}"
+
+
+def contains_arabic(text):
+    return any("\u0600" <= char <= "\u06ff" or "\u0750" <= char <= "\u077f"
+               or "\u08a0" <= char <= "\u08ff" for char in text)
+
+
+def apply_arabic_run_format(run, font_name="Traditional Arabic", font_size_pt=18):
+    run.font.name = font_name
+    run.font.size = Pt(font_size_pt)
+    run.font.color.rgb = RGBColor(0, 0, 0)
+    r_pr = run._r.get_or_add_rPr()
+    r_fonts = r_pr.rFonts
+    if r_fonts is None:
+        r_fonts = OxmlElement("w:rFonts")
+        r_pr.insert(0, r_fonts)
+    r_fonts.set(qn("w:ascii"), font_name)
+    r_fonts.set(qn("w:hAnsi"), font_name)
+    r_fonts.set(qn("w:eastAsia"), font_name)
+    r_fonts.set(qn("w:cs"), font_name)
+    sz_cs = r_pr.find(qn("w:szCs"))
+    if sz_cs is None:
+        sz_cs = OxmlElement("w:szCs")
+        r_pr.append(sz_cs)
+    sz_cs.set(qn("w:val"), str(font_size_pt * 2))
+
+
+async def format_academic_margins(
+    filename: str,
+    left_cm: float = 4,
+    top_cm: float = 3,
+    right_cm: float = 3,
+    bottom_cm: float = 3,
+) -> str:
+    """Apply 4 cm left margin and 3 cm top/right/bottom margins to every section."""
+    filename = ensure_docx_extension(filename)
+
+    if not os.path.exists(filename):
+        return f"Document {filename} does not exist"
+
+    is_writeable, error_message = check_file_writeable(filename)
+    if not is_writeable:
+        return f"Cannot modify document: {error_message}. Consider creating a copy first."
+
+    try:
+        left = float(left_cm)
+        top = float(top_cm)
+        right = float(right_cm)
+        bottom = float(bottom_cm)
+        if min(left, top, right, bottom) <= 0:
+            return "Invalid margin value"
+
+        doc = Document(filename)
+        for section in doc.sections:
+            section.page_width = Cm(21)
+            section.page_height = Cm(29.7)
+        for section in doc.sections:
+            section.left_margin = Cm(left)
+            section.right_margin = Cm(right)
+            section.top_margin = Cm(top)
+            section.bottom_margin = Cm(bottom)
+
+        doc.save(filename)
+        return (
+            f"Academic margins applied: left {left:g} cm, "
+            f"top {top:g} cm, right {right:g} cm, bottom {bottom:g} cm."
+        )
+    except (ValueError, TypeError):
+        return "Invalid margin values"
+    except Exception as e:
+        return f"Failed to format academic margins: {str(e)}"
+
+
+async def validate_academic_source(doi: str = "", title: str = "") -> str:
+    """Verify a source through Crossref or DOI metadata APIs."""
+    doi = doi.strip()
+    title = title.strip()
+    if not doi and not title:
+        return "Provide either a DOI or an exact source title."
+
+    headers = {
+        "User-Agent": "OpenCode-Word-Academic-Assistant/1.0 (academic source verification)",
+        "Accept": "application/json",
+    }
+    try:
+        if doi:
+            clean_doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", doi, flags=re.I)
+            url = f"https://api.crossref.org/works/{urllib.parse.quote(clean_doi, safe='/')}"
+        else:
+            url = "https://api.crossref.org/works?" + urllib.parse.urlencode({
+                "query.title": title,
+                "rows": 5,
+            })
+        request = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(request, timeout=20) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+
+        if doi:
+            item = payload.get("message", {})
+            if not item:
+                return f"DOI {clean_doi} was not found in Crossref."
+            found_title = " ".join(item.get("title", [])) or "(title unavailable)"
+            authors = item.get("author", [])
+            author_names = [
+                " ".join(filter(None, [a.get("given"), a.get("family")]))
+                for a in authors
+            ]
+            author_text = ", ".join(author_names[:10]) or "(authors unavailable)"
+            journal = " ".join(item.get("container-title", [])) or "(journal unavailable)"
+            year = (
+                (item.get("published-print") or item.get("published-online") or {})
+                .get("date-parts", [[None]])[0][0]
+            )
+            return (
+                f"Verified in Crossref — DOI: {clean_doi}; "
+                f"Title: {found_title}; Authors: {author_text}; "
+                f"Journal: {journal}; Year: {year or 'unavailable'}."
+            )
+
+        items = payload.get("message", {}).get("items", [])
+        if not items:
+            return f"No reliable Crossref match found for title: {title}"
+        matches = []
+        for item in items:
+            found_title = " ".join(item.get("title", []))
+            found_doi = item.get("DOI")
+            if found_title:
+                matches.append(f"{found_title} [DOI: {found_doi or 'none'}]")
+        return "Possible Crossref matches:\n" + "\n".join(
+            f"- {match}" for match in matches
+        )
+    except urllib.error.URLError as e:
+        return f"Could not verify source because the Crossref service is unavailable: {str(e)}"
+    except json.JSONDecodeError:
+        return "Could not verify source: Crossref returned invalid metadata."
+
+
+async def format_academic_headings(filename: str) -> str:
+    """Format main headings as centered 14 pt bold and subheadings as left-aligned 12 pt bold."""
+    filename = ensure_docx_extension(filename)
+
+    if not os.path.exists(filename):
+        return f"Document {filename} does not exist"
+
+    is_writeable, error_message = check_file_writeable(filename)
+    if not is_writeable:
+        return f"Cannot modify document: {error_message}. Consider creating a copy first."
+
+    try:
+        doc = Document(filename)
+        main_heading_names = (
+            "kata pengantar",
+            "daftar isi",
+            "daftar tabel",
+            "daftar gambar",
+            "daftar lampiran",
+            "abstrak",
+            "pendahuluan",
+            "kesimpulan",
+            "kesimpulan dan saran",
+            "penutup",
+        )
+
+        main_count = 0
+        sub_count = 0
+        for paragraph in doc.paragraphs:
+            style_name = paragraph.style.name if paragraph.style else ""
+            style_lower = style_name.lower()
+            text = paragraph.text.strip()
+            text_lower = text.lower()
+
+            is_chapter = (
+                text_lower.startswith("bab ")
+                or text_lower.startswith("chapter ")
+            )
+            is_front_matter = any(
+                text_lower == name or text_lower.startswith(name + " ")
+                for name in main_heading_names
+            )
+            is_main = (
+                style_lower == "heading 1"
+                or is_chapter
+                or is_front_matter
+            )
+            is_sub = style_lower.startswith("heading") and not is_main
+
+            if is_main:
+                paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                paragraph.paragraph_format.page_break_before = True
+                paragraph.paragraph_format.first_line_indent = None
+                paragraph.paragraph_format.left_indent = None
+                for run in paragraph.runs:
+                    run.font.name = "Times New Roman"
+                    run.font.size = Pt(14)
+                    run.font.bold = True
+                    run.font.color.rgb = RGBColor(0, 0, 0)
+                main_count += 1
+            elif is_sub:
+                paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                paragraph.paragraph_format.page_break_before = False
+                paragraph.paragraph_format.first_line_indent = None
+                for run in paragraph.runs:
+                    run.font.name = "Times New Roman"
+                    run.font.size = Pt(12)
+                    run.font.bold = True
+                    run.font.color.rgb = RGBColor(0, 0, 0)
+                sub_count += 1
+
+        # Heading styles ensure newly added headings follow the same hierarchy.
+        for i in range(1, 10):
+            try:
+                style = doc.styles[f"Heading {i}"]
+            except KeyError:
+                continue
+            style.font.name = "Times New Roman"
+            style.font.color.rgb = RGBColor(0, 0, 0)
+            style.font.bold = True
+            style.font.size = Pt(14 if i == 1 else 12)
+            style.paragraph_format.alignment = (
+                WD_ALIGN_PARAGRAPH.CENTER if i == 1 else WD_ALIGN_PARAGRAPH.LEFT
+            )
+            style.paragraph_format.page_break_before = i == 1
+            style.paragraph_format.first_line_indent = None
+
+        doc.save(filename)
+        return (
+            f"Academic headings formatted: {main_count} main headings and "
+            f"{sub_count} subheadings."
+        )
+    except Exception as e:
+        return f"Failed to format academic headings: {str(e)}"
+
+
+async def format_document_paragraphs(
+    filename: str,
+    first_line_indent_pt: float = 18,
+    line_spacing: float = 1.5,
+) -> str:
+    """Justify paragraphs and apply 1.5 line spacing and first-line indents."""
+    filename = ensure_docx_extension(filename)
+
+    if not os.path.exists(filename):
+        return f"Document {filename} does not exist"
+
+    is_writeable, error_message = check_file_writeable(filename)
+    if not is_writeable:
+        return f"Cannot modify document: {error_message}. Consider creating a copy first."
+
+    try:
+        indent_pt = float(first_line_indent_pt)
+        line_spacing = float(line_spacing)
+        if line_spacing <= 0:
+            return "Invalid line spacing value"
+        doc = Document(filename)
+        indent = Pt(indent_pt)
+
+        for section in doc.sections:
+            section.page_width = Cm(21)
+            section.page_height = Cm(29.7)
+            section.left_margin = Cm(4)
+            section.top_margin = Cm(3)
+            section.right_margin = Cm(3)
+            section.bottom_margin = Cm(3)
+
+        def format_paragraph(paragraph):
+            style_name = paragraph.style.name if paragraph.style else ""
+            if (
+                style_name.lower().startswith("heading")
+                or style_name.lower() in {"title", "subtitle"}
+            ):
+                return
+            if contains_arabic(paragraph.text):
+                paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+                paragraph.paragraph_format.line_spacing = 1
+                paragraph.paragraph_format.first_line_indent = None
+                for run in paragraph.runs:
+                    apply_arabic_run_format(run)
+                return
+            paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            paragraph.paragraph_format.line_spacing = line_spacing
+            paragraph.paragraph_format.first_line_indent = indent
+            for run in paragraph.runs:
+                run.font.name = "Times New Roman"
+                run.font.size = Pt(12)
+                run.font.color.rgb = RGBColor(0, 0, 0)
+
+        for paragraph in doc.paragraphs:
+            format_paragraph(paragraph)
+        for table in doc.tables:
+            for row in table.rows:
+                for cell in row.cells:
+                    for paragraph in cell.paragraphs:
+                        format_paragraph(paragraph)
+        for section in doc.sections:
+            for paragraph in section.header.paragraphs:
+                format_paragraph(paragraph)
+            for paragraph in section.footer.paragraphs:
+                format_paragraph(paragraph)
+
+        try:
+            footnote_style = doc.styles["Footnote Text"]
+            footnote_style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            footnote_style.paragraph_format.first_line_indent = indent
+            footnote_style.paragraph_format.line_spacing = 1.0
+        except KeyError:
+            pass
+
+        normal_style = doc.styles["Normal"]
+        normal_style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        normal_style.paragraph_format.first_line_indent = indent
+        normal_style.paragraph_format.line_spacing = line_spacing
+
+        doc.save(filename)
+        return f"All document paragraphs formatted with justification and {indent_pt:g} pt first-line indent."
+    except (ValueError, TypeError):
+        return "Invalid first-line indent value"
+    except Exception as e:
+        return f"Failed to format document paragraphs: {str(e)}"
+
+
+async def add_university_logo_to_cover(
+    filename: str,
+    logo_path: Optional[str] = None,
+    width_inches: float = 1.5,
+) -> str:
+    """Insert the UIN RIL logo at the top of the cover and center it."""
+    filename = ensure_docx_extension(filename)
+
+    if not os.path.exists(filename):
+        return f"Document {filename} does not exist"
+
+    if logo_path:
+        resolved_logo = os.path.abspath(logo_path)
+    else:
+        resolved_logo = os.path.abspath(
+            os.path.join(
+                os.path.dirname(__file__),
+                "..",
+                "..",
+                "assets",
+                "uin-ril-logo.png",
+            )
+        )
+
+    if not os.path.exists(resolved_logo):
+        return f"University logo file not found: {resolved_logo}"
+
+    is_writeable, error_message = check_file_writeable(filename)
+    if not is_writeable:
+        return f"Cannot modify document: {error_message}. Consider creating a copy first."
+
+    try:
+        width = float(width_inches)
+        if width <= 0:
+            return "Invalid logo width"
+
+        doc = Document(filename)
+        logo_paragraph = doc.add_paragraph()
+        logo_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        logo_paragraph.add_run().add_picture(resolved_logo, width=Inches(width))
+
+        if doc.paragraphs:
+            logo_p = logo_paragraph._p
+            first_p = doc.paragraphs[0]._p
+            if logo_p is not first_p:
+                first_p.addprevious(logo_p)
+
+        doc.save(filename)
+        return f"University logo added to the cover of {filename}."
+    except (ValueError, TypeError):
+        return "Invalid logo width"
+    except Exception as e:
+        return f"Failed to add university logo: {str(e)}"
+
+
+async def format_academic_page_numbers(
+    filename: str,
+    cover_break_after_paragraph_index: int = 0,
+    chapter_heading_text: str = "BAB I",
+) -> str:
+    """Apply cover, Roman preliminaries, and Arabic chapter page numbering."""
+    filename = ensure_docx_extension(filename)
+    if not os.path.exists(filename):
+        return f"Document {filename} does not exist"
+    is_writeable, error_message = check_file_writeable(filename)
+    if not is_writeable:
+        return f"Cannot modify document: {error_message}. Consider creating a copy first."
+    try:
+        cover_index = int(cover_break_after_paragraph_index)
+        doc = Document(filename)
+        if cover_index < 0 or cover_index >= len(doc.paragraphs):
+            return f"Invalid cover break paragraph index. Document has {len(doc.paragraphs)} paragraphs."
+        def set_page_field(footer):
+            footer.is_linked_to_previous = False
+            for paragraph in footer.paragraphs:
+                for child in list(paragraph._p):
+                    if child.tag != qn("w:pPr"):
+                        paragraph._p.remove(child)
+            paragraph = footer.paragraphs[0]
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = paragraph.add_run()
+            fld_char1 = OxmlElement("w:fldChar")
+            fld_char1.set(qn("w:fldCharType"), "begin")
+            instr_text = OxmlElement("w:instrText")
+            instr_text.set(qn("xml:space"), "preserve")
+            instr_text.text = " PAGE "
+            fld_char2 = OxmlElement("w:fldChar")
+            fld_char2.set(qn("w:fldCharType"), "end")
+            run._r.append(fld_char1)
+            run._r.append(instr_text)
+            run._r.append(fld_char2)
+        normalized_chapter = chapter_heading_text.strip().casefold()
+        chapter_paragraph = None
+        for paragraph in doc.paragraphs:
+            if paragraph.text.strip().casefold() == normalized_chapter:
+                chapter_paragraph = paragraph
+                break
+        if chapter_paragraph is None:
+            for paragraph in doc.paragraphs:
+                text = paragraph.text.strip().casefold()
+                if text.startswith("bab ") or text.startswith("chapter "):
+                    chapter_paragraph = paragraph
+                    break
+        if chapter_paragraph is None:
+            return "Chapter heading not found; cover and chapter page numbering were not changed."
+
+        cover_paragraph = doc.paragraphs[cover_index]
+        cover_ppr = cover_paragraph._p.get_or_add_pPr()
+        prelim_sectpr = cover_ppr.find(qn("w:sectPr"))
+        if prelim_sectpr is None:
+            prelim_sectpr = OxmlElement("w:sectPr")
+            cover_ppr.append(prelim_sectpr)
+        for pg_num in prelim_sectpr.findall(qn("w:pgNumType")):
+            prelim_sectpr.remove(pg_num)
+        prelim_pg_num = OxmlElement("w:pgNumType")
+        prelim_pg_num.set(qn("w:fmt"), "lowerRoman")
+        prelim_pg_num.set(qn("w:start"), "2")
+        prelim_sectpr.append(prelim_pg_num)
+        sect_type = prelim_sectpr.find(qn("w:type"))
+        if sect_type is None:
+            sect_type = OxmlElement("w:type")
+            prelim_sectpr.append(sect_type)
+        sect_type.set(qn("w:val"), "nextPage")
+
+        chapter_ppr = chapter_paragraph._p.get_or_add_pPr()
+        chapter_sectpr = chapter_ppr.find(qn("w:sectPr"))
+        if chapter_sectpr is None:
+            chapter_sectpr = OxmlElement("w:sectPr")
+            chapter_ppr.append(chapter_sectpr)
+        for pg_num in chapter_sectpr.findall(qn("w:pgNumType")):
+            chapter_sectpr.remove(pg_num)
+        chapter_pg_num = OxmlElement("w:pgNumType")
+        chapter_pg_num.set(qn("w:fmt"), "decimal")
+        chapter_pg_num.set(qn("w:start"), "1")
+        chapter_sectpr.append(chapter_pg_num)
+        sect_type = chapter_sectpr.find(qn("w:type"))
+        if sect_type is None:
+            sect_type = OxmlElement("w:type")
+            chapter_sectpr.append(sect_type)
+        sect_type.set(qn("w:val"), "nextPage")
+
+        doc.save(filename)
+        doc = Document(filename)
+        if len(doc.sections) >= 3:
+            for paragraph in doc.sections[0].footer.paragraphs:
+                for run in paragraph.runs:
+                    run.text = ""
+            set_page_field(doc.sections[1].footer)
+            set_page_field(doc.sections[2].footer)
+        doc.save(filename)
+        return (
+            "Academic page numbering applied: cover blank, preliminaries in "
+            "Roman numerals starting at ii, chapter numbering in Arabic starting at 1."
+        )
+    except (ValueError, TypeError) as e:
+        return f"Invalid page numbering value: {str(e)}"
+    except Exception as e:
+        return f"Failed to format academic page numbering: {str(e)}"
+
+
+async def format_arabic_text(
+    filename: str,
+    source: Optional[str] = None,
+    font_name: str = "Traditional Arabic",
+    font_size_pt: int = 18,
+) -> str:
+    """Format Arabic paragraphs and report which paragraphs need source details."""
+    filename = ensure_docx_extension(filename)
+
+    if not os.path.exists(filename):
+        return f"Document {filename} does not exist"
+
+    is_writeable, error_message = check_file_writeable(filename)
+    if not is_writeable:
+        return f"Cannot modify document: {error_message}. Consider creating a copy first."
+
+    try:
+        doc = Document(filename)
+        formatted_count = 0
+        missing_source_count = 0
+        source_text = (source or "").strip()
+
+        for paragraph in doc.paragraphs:
+            if not contains_arabic(paragraph.text):
+                continue
+            paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            paragraph.paragraph_format.line_spacing = 1
+            paragraph.paragraph_format.first_line_indent = None
+            for run in paragraph.runs:
+                apply_arabic_run_format(run, font_name, int(font_size_pt))
+            formatted_count += 1
+            if not source_text:
+                missing_source_count += 1
+
+        for table in doc.tables:
+            for row in table.rows:
+                for cell in row.cells:
+                    for paragraph in cell.paragraphs:
+                        if not contains_arabic(paragraph.text):
+                            continue
+                        paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+                        paragraph.paragraph_format.line_spacing = 1
+                        for run in paragraph.runs:
+                            apply_arabic_run_format(run, font_name, int(font_size_pt))
+                        formatted_count += 1
+                        if not source_text:
+                            missing_source_count += 1
+
+        doc.save(filename)
+        source_status = (
+            f"Source: {source_text}"
+            if source_text
+            else f"{missing_source_count} Arabic paragraph(s) still need a verified source"
+        )
+        return (
+            f"{formatted_count} Arabic paragraph(s) formatted with "
+            f"{font_name} {font_size_pt} pt. {source_status}"
+        )
+    except (ValueError, TypeError):
+        return "Invalid Arabic font size"
+    except Exception as e:
+        return f"Failed to format Arabic text: {str(e)}"
+
+
+async def format_academic_elements(filename: str) -> str:
+    """Format abstracts, table captions, and figure captions by academic convention."""
+    filename = ensure_docx_extension(filename)
+    if not os.path.exists(filename):
+        return f"Document {filename} does not exist"
+    is_writeable, error_message = check_file_writeable(filename)
+    if not is_writeable:
+        return f"Cannot modify document: {error_message}. Consider creating a copy first."
+
+    try:
+        doc = Document(filename)
+        in_abstract = False
+        abstract_count = 0
+        table_count = 0
+        figure_count = 0
+
+        for paragraph in doc.paragraphs:
+            text = paragraph.text.strip()
+            lower = text.casefold()
+
+            if lower == "abstrak" or lower == "abstract":
+                in_abstract = True
+                continue
+            if lower.startswith("kata kunci") or lower.startswith("keywords"):
+                in_abstract = False
+
+            if in_abstract and text:
+                paragraph.paragraph_format.line_spacing = 1
+                for run in paragraph.runs:
+                    run.font.name = "Times New Roman"
+                    run.font.size = Pt(12)
+                    run.font.italic = True
+                    run.font.color.rgb = RGBColor(0, 0, 0)
+                abstract_count += 1
+
+            if lower.startswith(("tabel ", "table ")):
+                paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                for run in paragraph.runs:
+                    run.font.name = "Times New Roman"
+                    run.font.size = Pt(12)
+                    run.font.bold = True
+                    run.font.color.rgb = RGBColor(0, 0, 0)
+                table_count += 1
+
+            if lower.startswith(("gambar ", "figure ", "grafik ", "chart ", "diagram ")):
+                paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                for run in paragraph.runs:
+                    run.font.name = "Times New Roman"
+                    run.font.size = Pt(12)
+                    run.font.italic = False
+                    run.font.bold = True
+                    run.font.color.rgb = RGBColor(0, 0, 0)
+                figure_count += 1
+
+        doc.save(filename)
+        return (
+            f"Academic elements formatted: {abstract_count} abstract paragraphs, "
+            f"{table_count} table captions, and {figure_count} figure captions."
+        )
+    except Exception as e:
+        return f"Failed to format academic elements: {str(e)}"
 
 
 async def format_bibliography_paragraphs(
@@ -225,7 +837,7 @@ async def create_custom_style(filename: str, style_name: str,
             font_properties['color'] = color
         
         # Create the style
-        new_style = create_style(
+        create_style(
             doc, 
             style_name, 
             WD_STYLE_TYPE.PARAGRAPH, 

@@ -5,6 +5,11 @@ verification_status: "PARTIAL"
 verification_note: "Official pages/PDFs were located, but automated access was blocked by HTTP 403. PDF contents must be read from an uploaded copy or a browser-accessible download before changing active formatting values."
 
 defaults:
+  margins_cm:
+    left: 4
+    top: 3
+    right: 3
+    bottom: 3
   text_color: "#000000"
   body_text_color: "#000000"
   heading_text_color: "#000000"
@@ -20,6 +25,23 @@ defaults:
   source_policy: "Use verified sources; every listed source must be cited in the body."
   journal_doi_policy: "Keep journal references only after checking that the DOI resolves to the cited work."
   ai_integrity: "Do not optimize for AI detectors or promise a Turnitin score."
+
+document_types:
+  makalah:
+    status: "lecturer directions required"
+    profile: "coursework_makalah"
+  artikel:
+    status: "FEBI undergraduate article profile; journal template may supersede"
+    profile: "undergraduate_scientific_article_draft"
+  skripsi:
+    status: "FEBI 2023 guide not yet machine-readable; historical profile is not active"
+    profile: "undergraduate_skripsi_legacy_2020"
+  tesis:
+    status: "Pascasarjana 2024 guide partially verified"
+    profile: "postgraduate_thesis_dissertation"
+  disertasi:
+    status: "Pascasarjana 2024 guide partially verified"
+    profile: "postgraduate_thesis_dissertation"
 
 profiles:
   undergraduate_scientific_article_draft:
@@ -43,6 +65,8 @@ profiles:
     headings_bold: true
     line_spacing: 1.5
     arabic_line_spacing: 1
+    arabic_font: "Traditional Arabic"
+    arabic_size_pt: 18
     cover_title_font: "Times New Roman"
     cover_title_size_pt: 14
     abstract_line_spacing: 1

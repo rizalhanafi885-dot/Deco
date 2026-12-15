@@ -259,7 +259,24 @@ def _ensure_footnote_styles(styles_root):
     
     # Check for FootnoteText style
     text_style = styles_root.xpath('//w:style[@w:styleId="FootnoteText"]', namespaces=nsmap)
-    if not text_style:
+    if text_style:
+        pPr = text_style[0].find(f'{{{W_NS}}}pPr')
+        if pPr is None:
+            pPr = etree.SubElement(text_style[0], f'{{{W_NS}}}pPr')
+        jc = pPr.find(f'{{{W_NS}}}jc')
+        if jc is None:
+            jc = etree.SubElement(pPr, f'{{{W_NS}}}jc')
+        jc.set(f'{{{W_NS}}}val', 'both')
+        spacing = pPr.find(f'{{{W_NS}}}spacing')
+        if spacing is None:
+            spacing = etree.SubElement(pPr, f'{{{W_NS}}}spacing')
+        spacing.set(f'{{{W_NS}}}line', '240')
+        spacing.set(f'{{{W_NS}}}lineRule', 'auto')
+        ind = pPr.find(f'{{{W_NS}}}ind')
+        if ind is None:
+            ind = etree.SubElement(pPr, f'{{{W_NS}}}ind')
+        ind.set(f'{{{W_NS}}}firstLine', '360')
+    else:
         # Create FootnoteText paragraph style
         style = etree.Element(f'{{{W_NS}}}style',
             attrib={
@@ -274,6 +291,11 @@ def _ensure_footnote_styles(styles_root):
         base.set(f'{{{W_NS}}}val', 'Normal')
         
         pPr = etree.SubElement(style, f'{{{W_NS}}}pPr')
+        jc = etree.SubElement(pPr, f'{{{W_NS}}}jc')
+        jc.set(f'{{{W_NS}}}val', 'both')
+        spacing = etree.SubElement(pPr, f'{{{W_NS}}}spacing')
+        spacing.set(f'{{{W_NS}}}line', '240')
+        spacing.set(f'{{{W_NS}}}lineRule', 'auto')
         sz = etree.SubElement(pPr, f'{{{W_NS}}}sz')
         sz.set(f'{{{W_NS}}}val', '20')  # 10pt
         ind = etree.SubElement(pPr, f'{{{W_NS}}}ind')

@@ -13,6 +13,7 @@ from typing import Optional, Dict, Any
 from docx import Document
 from docx.shared import Pt
 from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 from word_document_server.utils.file_utils import check_file_writeable, ensure_docx_extension
 from word_document_server.core.footnotes import (
@@ -57,41 +58,16 @@ async def add_footnote_to_document(filename: str, paragraph_index: int, footnote
         if paragraph_index < 0 or paragraph_index >= len(doc.paragraphs):
             return f"Invalid paragraph index. Document has {len(doc.paragraphs)} paragraphs (0-{len(doc.paragraphs)-1})."
         
-        paragraph = doc.paragraphs[paragraph_index]
-        
-        # In python-docx, we'd use paragraph.add_footnote(), but we'll use a more robust approach
-        try:
-            footnote = paragraph.add_run()
-            footnote.text = ""
-            
-            # Create the footnote reference
-            reference = footnote.add_footnote(footnote_text)
-            
-            doc.save(filename)
+        success, message, _ = add_footnote_robust(
+            filename=filename,
+            paragraph_index=paragraph_index,
+            footnote_text=footnote_text,
+            validate_location=True,
+            auto_repair=True,
+        )
+        if success:
             return f"Footnote added to paragraph {paragraph_index} in {filename}"
-        except AttributeError:
-            # Fall back to a simpler approach if direct footnote addition fails
-            last_run = paragraph.add_run()
-            last_run.text = "¹"  # Unicode superscript 1
-            last_run.font.superscript = True
-            
-            # Add a footnote section at the end if it doesn't exist
-            found_footnote_section = False
-            for p in doc.paragraphs:
-                if p.text.startswith("Footnotes:"):
-                    found_footnote_section = True
-                    break
-            
-            if not found_footnote_section:
-                doc.add_paragraph("\n").add_run()
-                doc.add_paragraph("Footnotes:").bold = True
-            
-            # Add footnote text
-            footnote_para = doc.add_paragraph("¹ " + footnote_text)
-            footnote_para.style = "Footnote Text" if "Footnote Text" in doc.styles else "Normal"
-            
-            doc.save(filename)
-            return f"Footnote added to paragraph {paragraph_index} in {filename} (simplified approach)"
+        return message
     except Exception as e:
         return f"Failed to add footnote: {str(e)}"
 
@@ -149,6 +125,9 @@ async def add_endnote_to_document(filename: str, paragraph_index: int, endnote_t
         # Add the endnote text
         endnote_para = doc.add_paragraph("† " + endnote_text)
         endnote_para.style = "Endnote Text" if "Endnote Text" in doc.styles else "Normal"
+        endnote_para.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        endnote_para.paragraph_format.first_line_indent = Pt(18)
+        endnote_para.paragraph_format.line_spacing = 1.0
         
         doc.save(filename)
         return f"Endnote added to paragraph {paragraph_index} in {filename}"
@@ -264,7 +243,7 @@ async def add_footnote_after_text(filename: str, search_text: str, footnote_text
     
     try:
         # Use robust implementation
-        success, message, details = add_footnote_robust(
+        success, message, _ = add_footnote_robust(
             filename=filename,
             search_text=search_text,
             footnote_text=footnote_text,
@@ -395,6 +374,8 @@ async def customize_footnote_style(filename: str, numbering_format: str = "1, 2,
         
         # Apply formatting to footnote style
         if footnote_style:
+            footnote_style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            footnote_style.paragraph_format.line_spacing = 1.0
             if font_name:
                 footnote_style.font.name = font_name
             if font_size:
